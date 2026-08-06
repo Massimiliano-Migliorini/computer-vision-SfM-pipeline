@@ -1,23 +1,28 @@
-# Python cache
+# Python bytecode and caches
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
 
-# Virtual environments
+# Virtual environments and local environment files
 .venv/
 venv/
 env/
+.env
+.env.*
 
-# IDE
+# Editors and operating systems
 .vscode/
 .idea/
-
-# OS
 .DS_Store
 Thumbs.db
+Desktop.ini
 
-# Temporary outputs
-outputs/
-results/
-tmp/
-cache/
+# Local logs and generated working directories
 *.log
+/outputs/
+/tmp/
+/cache/

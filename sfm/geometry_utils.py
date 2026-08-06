@@ -1,20 +1,17 @@
-# For your convenience:
-# Paste the required functions from previous assignments here.
+"""Projective-geometry, optimization, and plotting utilities."""
 
-#ALL THE FUNCTIONS CREATED FOR COMPUTER VISION
 import matplotlib.pyplot as plt
 import numpy as np
 import scipy as sp
 
 def pflat(x):
-    # Normalizes (m,n)-array x of n homogeneous points
-    # to last coordinate 1.
-    y = x / x[-1,:]
+    """Normalize homogeneous points so the last coordinate equals one."""
+    y = x / x[-1, :]
     return y
 
 def point_line_distance_2D(p, l):
-    #USE: Compute the distance between a 2D point p in cartesian coordinates (x,y) and a 2D line l, given as (a,b,c).
-    a, b, c = l #extraction of the corrsponding elements contained in the vector l
+    """Return the Euclidean distance from a Cartesian point to a 2D line."""
+    a, b, c = l
     x, y = p
     
     d = (abs(a*x + b*y + c)) / (np.sqrt(a**2 + b**2))
@@ -22,7 +19,7 @@ def point_line_distance_2D(p, l):
     return d
 
 def camera_center_and_axis(P):
-    # The camera center can be found by taking the null space of the camera matrix
+    """Return a camera center and normalized principal axis."""
     camera_center = pflat(sp.linalg.null_space(P))[:3]
 
     principal_axis = P[-1, :3]
@@ -43,13 +40,11 @@ def plot_camera(camera_matrix, scale, ax=None):
 
 
 def plot_points_2D(points, color='blue', label=None, ax=None, set_labels=True, size=20):
-    #USE: plot points in 2D given a (2,n) array, so in CARTESIAN coordinates. The points plotted will have the 3rd coordinate =1, being them pre-processed with pflat--> then we can plot them on a 2D plane in cartesian coordinates (x,y)
-
-    #first check if the dimension is (2,n) or convert it from a (3,n)-->(2,n) array by removing the last cooerdinate (that we assume to be =1)
+    """Plot Cartesian or normalized homogeneous 2D points."""
     if points.shape[0] == 2:
         pass
     elif points.shape[0] == 3:
-        points = points[:-1, :] #remove last row
+        points = points[:-1, :]
     else:
         raise ValueError("Input points must be of shape (2,n) or (3,n)")
     
@@ -68,13 +63,11 @@ def plot_points_2D(points, color='blue', label=None, ax=None, set_labels=True, s
     return ax
 
 def plot_points_3D(points, ax=None, size=5, color='blue', label=None):
-    #USE: plot points in 3D given a (3,n) array, so in CARTESIAN coordinates. The points plotted will have the 4th coordinate =1, being them pre-processed with pflat--> then we can plot them on a 3D plane in cartesian coordinates (x,y,z)
-
-    #first check if the dimension is (3,n) or convert it from a (4,n)-->(3,n) array by removing the last cooerdinate (that we assume to be =1)
+    """Plot Cartesian or normalized homogeneous 3D points."""
     if points.shape[0] == 3:
         pass
     elif points.shape[0] == 4:
-        points = points[:-1, :] #remove last row
+        points = points[:-1, :]
     else:
         raise ValueError("Input points must be of shape (3,n) or (4,n)")
     
@@ -94,47 +87,32 @@ def plot_points_3D(points, ax=None, size=5, color='blue', label=None):
     return ax
 
 def project_and_plot(P, Xs, xs, image):
-    # dimensions needed for Xs is (4,n) and xs is (3,n) or (2,n)
-
-    # CHECK input dimensions
-    # Accept both 2xN (Cartesian) and 3xN (homogeneous) input formats
+    """Compare measured image points with projections of corresponding 3D points."""
     if xs.shape[0] == 2:
         xs_h = np.vstack([xs, np.ones((1, xs.shape[1]))])
     elif xs.shape[0] == 3:
         xs_h = xs
     else:
         raise ValueError("xs must have shape (2,N) or (3,N)")
-    # ----------------------------------------------------
 
+    valid_indexes = ~np.isnan(xs_h[0, :])
+    x_cam_valid = xs_h[:, valid_indexes]
+    X_valid = Xs[:, valid_indexes]
+    x_cam_valid_xy_hom = pflat(x_cam_valid)
 
-    # Select only points detected in this camera --> otherwise we cannot plot it correctly (possible numerical errors)
-    valid_indexes = ~np.isnan(xs_h[0, :])   #valid_indexes is a boolean array of size N, True where the first row (simplfy the check) of x_cam is not NaN
-
-    x_cam_valid = xs_h[:, valid_indexes]    # (3×K) measured image points --> only takes the valid ones and discard the colums where the boolean array is False
-    X_valid     = Xs[:, valid_indexes]        # (4×K) corresponding 3D points --> note:# X and x_cam share the same column indexing: column j of X corresponds to column j of x_cam. 
-                                                                                  #Therefore we can use the same index to select only the 3D points that are actually observed in this camera.
-    x_cam_valid_xy_hom = pflat(x_cam_valid)  # normalize for safety
-    
-    # 2) projection of the valid 3D points in the camera, from camera equations lambda
     v = P @ X_valid
-    v_xy_hom = pflat(v)  # projected points in homogeneous coordinates, so (3×K) array
+    v_xy_hom = pflat(v)
 
-
-    # 3) plot image with measured and projected points
     fig, ax = plt.subplots(figsize=(8, 6))
     ax.imshow(image, cmap='gray')
-    ax.set_title(f"Camera measured vs projected points")
+    ax.set_title("Camera measured vs projected points")
     ax.axis('off')
 
-    # FIX: keep image centered even if some points are outside
     h, w = image.shape[:2]
     ax.set_xlim([0, w])
-    ax.set_ylim([h, 0])  # y reversed because origin is top-left
+    ax.set_ylim([h, 0])
 
-    # Plot measured points
     plot_points_2D(x_cam_valid_xy_hom, color='green', label='Measured points', size=17, set_labels=False, ax=ax)
-
-    # Plot projected points 
     plot_points_2D(v_xy_hom, color='red', label='Projected points', size=5, set_labels=False, ax=ax)
 
     ax.legend()
@@ -145,8 +123,7 @@ def project_and_plot(P, Xs, xs, image):
 
 
 def estimate_camera_DLT(x, Xmodel):
-    """
-    following the formulation seen in class, we define the DLT problem starting from solving the camera matrix equation, knowing the projections x_i and the 3D points X_i.
+    """Estimate a camera matrix from 2D-3D correspondences using DLT.
 
     We solve: lambda_i x_i = P X_i,    i = 1,...,n_points
 
@@ -158,10 +135,8 @@ def estimate_camera_DLT(x, Xmodel):
         [ 0       X_i^T  0     -y_i ]   * [p1; p2; p3; lambda_i] = 0
         [ 0       0      X_i^T -1   ]
 
-    Then we build the matrix M as shown in theory, resulting in one of size [3n x (12 + n)] and a vector v [(12 + n) x 1] of unknowns
+    The resulting matrix M has shape [3n x (12 + n)] and the unknown vector is
     v = [p1; p2; p3; lambda_1; ...; lambda_n].
-
-    We then solve the homogeneous least-squares problem as presented in class
     """
 
     # 1) Ensure image points x are in homogeneous coordinates (3 x N)
@@ -176,7 +151,7 @@ def estimate_camera_DLT(x, Xmodel):
     x_flat = pflat(x_h)  # (3, N) array
     xy_coord = x_flat[:2, :]   # (2, N) array
 
-    # 2) Ensure 3D points are homogeneous (4,N) ... note that in the dataset they are given as (3,N)
+    # Ensure 3D points are homogeneous.
     if Xmodel.shape[0] == 3:
         X_h = np.vstack([Xmodel, np.ones((1, Xmodel.shape[1]))])
     elif Xmodel.shape[0] == 4:
@@ -213,50 +188,30 @@ def estimate_camera_DLT(x, Xmodel):
         M[r + 2, 8:12] = X_i
         M[r + 2, lambda_col] = -1.0
     
-    #note: definining v is not necessary, as we will directly solve the problem using just SVD results, as shown below and proved in theoretical exercise 5
-
-    # 4) solve Minimization problem min{norm(M*v)^2} using SVD of M (built-in function)
-    U, S, Vt = np.linalg.svd(M)
-
-    # v_star is the value of v that minimizes the cost funzction of the minimization problem. to find it, we can just take the last row of Vt <--> last row of V)
+    # Solve min ||M v|| subject to ||v|| = 1.
+    _, S, Vt = np.linalg.svd(M)
     v_star = Vt[-1, :]
-    v_star = v_star / np.linalg.norm(v_star)   # must be norm(v_star) = 1
+    v_star = v_star / np.linalg.norm(v_star)
 
-    # 5) Extract the camera parameters
-    p_vec = v_star[:12]        # [p1; p2; p3] extracting first 12 elements
-    P_est = p_vec.reshape(3, 4) # we get the estimated P matrix 
+    p_vec = v_star[:12]
+    P_est = p_vec.reshape(3, 4)
 
     # 6) Compute ||M*v|| and smallest singular value to answer the questions
     Mv = M @ v_star 
     norm_Mv = np.linalg.norm(Mv)
 
-    s_min = S[-1] # smallest singular value, according to the definition of S matrix (diagonal with singular values in decreasing order)
+    s_min = S[-1]
 
     return P_est, s_min, norm_Mv
 
-#THEN REMEMBER TO DO ALSO:
-# ---------- ENSURE POINTS IN FRONT OF CAMERA -----------------
-    X_h = np.vstack([Xmodel, np.ones((1, Xmodel.shape[1]))]) # in order to have a vector of the form (4,n)
-    PX = P @ X_h # projected points
-# the METRIC used is the mean of the z-coordinates of the projected points --> so we assume that if the mean is negative, we have more points behind the camera than in front of it --> so we have to flip the sign of P
-    if np.mean(PX[2, :]) < 0:
-        P = -P
-        print(f"\nCamera {cam+1} matrix flipped to ensure points in front of camera.")
-#---------------------------------------------------------------------------
-
-
-
 def e_rms(x_measured, x_projected):
-    # both inputs are (3,n) arrays OR (2,n) arrays 
-
-    #the formula of RMS require points in Cartesian coordinates (2,n), so we can just remove the last row
+    """Return the root-mean-square error between corresponding image points."""
     if x_measured.shape[0] == 3:
-        x_measured = x_measured[:2, :]    # ensure (2,N)
+        x_measured = x_measured[:2, :]
     
     if x_projected.shape[0] == 3:
-        x_projected = x_projected[:2, :]  # ensure (2,N)
+        x_projected = x_projected[:2, :]
 
-    # compute the difference RMS
     dx = x_measured - x_projected
     n = x_measured.shape[1]
     fro2 = np.linalg.norm(dx, 'fro')**2
@@ -271,7 +226,7 @@ def triangulate_3D_point_DLT(x1, x2, P1, P2):
 
     Parameters
     ----------
-    x1, x2 : ndarray, shape (2,), (3,), (2,1), or (3,1) ... it is only a SINGLE point, then we have to call the function in loop in the main code
+    x1, x2 : ndarray, shape (2,), (3,), (2,1), or (3,1)
         2D points in the first/second image in Cartesian coordinates (x, y).
 
     P1, P2 : ndarray, shape (3, 4)
@@ -281,10 +236,9 @@ def triangulate_3D_point_DLT(x1, x2, P1, P2):
     -------
     X : ndarray, shape (4,)
         Estimated 3D point in homogeneous coordinates.
-        (We normalize so that X[3] = 1.)
+        Normalized so that X[3] = 1 when possible.
     """
 
-    # 0) Just a CHECK to ensure x1 and x2 are in Cartesian 2D format (x, y) 
     x1 = np.asarray(x1).reshape(-1)
     x2 = np.asarray(x2).reshape(-1)
 
@@ -309,24 +263,19 @@ def triangulate_3D_point_DLT(x1, x2, P1, P2):
             raise ValueError("Invalid homogeneous x2: last component is zero.")
     else:
         raise ValueError("x2 must have length 2 or 3.")
-    #----------------------------------------
-
-
-    # 1) Build homogeneous image points x1_h, x2_h with dimension (3, ) --> points are coming from SIFT matches, so we are sure that they are in Cartesian coordinates (x,y)
-        # 1) Build homogeneous image points x1_h, x2_h (3,)
+    # Build homogeneous image points.
     x1_h = np.array([x1_cart[0], x1_cart[1], 1.0], dtype=float)
     x2_h = np.array([x2_cart[0], x2_cart[1], 1.0], dtype=float)
 
-    # 2) we build the DLT matrix M (6 x 6) as done in class:
+    # Build the two-view DLT system:
     #    M = [ P1  -x1_h   0   ]
     #        [ P2   0    -x2_h ]
     row1 = np.hstack([P1, -x1_h.reshape(3, 1), np.zeros((3, 1))])
     row2 = np.hstack([P2, np.zeros((3, 1)), -x2_h.reshape(3, 1)])
     M = np.vstack([row1, row2])  # final shape for 2 cameras is (6, 6)
 
-    # 3) Solve the homogeneous least squares problem M v = 0 using SVD (exactly as done in computer exercise 2)--> solution is the same, just change the form of M and v
-    # in this case v has the form v = [X; lambda_1; lambda_2], where X is the 3D point we want to estimate
-    U, S, Vt = np.linalg.svd(M)
+    # Solve M v = 0, where v = [X; lambda_1; lambda_2].
+    _, _, Vt = np.linalg.svd(M)
     v = Vt[-1, :]
 
     # 4) Extract the 3D point X from v (first 4 components)
@@ -386,8 +335,7 @@ def estimate_F_DLT(x1s, x2s):
     y2 = x2s[1, :]
     z2 = x2s[2, :] # all ones
 
-    # 2) Build matrix M as in Lecture 6 (one row per correspondence)
-    # M is N x 9
+    # Build one constraint row per correspondence.
     M = np.zeros((N, 9), dtype=float)
 
     M[:, 0] = x2 * x1          # \bar x_i x_i
@@ -400,24 +348,14 @@ def estimate_F_DLT(x1s, x2s):
     M[:, 7] = z2 * y1          # \bar z_i y_i
     M[:, 8] = z2 * z1          # \bar z_i z_i
 
-    # 3) Solve the homogeneous LS poblem using SVD 
-    # M = U * S * V^T, with singular values in S (decresing order)
-    U, S, VT = np.linalg.svd(M, full_matrices=True)
+    # Solve the homogeneous least-squares problem using SVD.
+    _, _, VT = np.linalg.svd(M, full_matrices=True)
 
     # The solution v is the last column of V -> last row of VT
     v = VT[-1, :]              # shape (9,), it contains v = [F11, F12, F13, F21,...]^T
 
-    # Check residual ||M v||
-    residual = M @ v         
-    residual_norm = np.linalg.norm(residual)
-
-    # 4) Construct F from v
+    # Construct F from the final right-singular vector.
     F_tilde = v.reshape(3, 3)
-    # Note: at this point F_tilde may not have rank 2. This will be enforced later.
-    
-    #Print diagnostics
-    #print("Minimum singular value sigma_min =", S[-1])
-    #print("||M v|| =", residual_norm)
 
     return F_tilde
     
@@ -473,7 +411,7 @@ def compute_epipolar_errors(F, x1s, x2s):
         x2_i = x2s[:, i].reshape(3, 1)   
 
         # Epipolar line in image 2 corresponding to x1_i: l2 = F * x1_i
-        l2_i = (F @ x1_i).flatten()      # shpe (3,) --> line coefficients (a,b,c)
+        l2_i = (F @ x1_i).flatten()
 
         # Cartesian coordinaes of the point in image 2
         x2_i_cart = pflat(x2_i)          # (3,1), last coord = 1
@@ -516,12 +454,7 @@ def enforce_essential(E_approx):
 
 
 def convert_E_to_F(E,K1,K2):
-    '''
-    A function that gives you a fundamental matrix from an essential matrix and the two calibration matrices this can be retrived by sostituting x_norm= K^{-1} * x in the epipolar constraint x2_norm^T * E * x1_norm = 0)
-    E - Essential matrix (3x3)
-    K1 - Calibration matrix for the first image (3x3)
-    K2 - Calibration matrix for the second image (3x3)
-    '''
+    """Convert an essential matrix to a fundamental matrix."""
     K1_inv  = np.linalg.inv(K1)
     K2_invT = np.linalg.inv(K2).T
 
@@ -531,11 +464,7 @@ def convert_E_to_F(E,K1,K2):
 
 
 def extract_P_from_E(E):
-    '''
-    A function that extract the four P2 solutions given above from an essential matrix E
-
-    where E = U diag(1,1, 0) V^T (SVD), u3 is the third column of U,
-    and W is the fixed skew-symetric-like matrix defined in the lecture (i've directly taken the formula from there).
+    '''Return the four relative camera matrices compatible with an essential matrix.
 
     Inputs
     ----------
@@ -543,8 +472,8 @@ def extract_P_from_E(E):
 
     Returns
     -------
-    P - Array containing all four P2 solutions (4x3x4) (i.e. P[i,:,:] is the ith solution) 
-    The first camera is assumed, as in theory, to be P1 = [I | 0].
+    P - Array containing all four P2 solutions (4x3x4).
+    The first camera is assumed to be P1 = [I | 0].
     '''
 
     # 1) SVD of the essential matrix
@@ -557,7 +486,7 @@ def extract_P_from_E(E):
 
     u3 = U[:, 2]   # shape (3,)
 
-    # Fixed matrix W from the lecture notes
+    # Fixed matrix used in the essential-matrix decomposition.
     W = np.array([[0, -1, 0],
                   [1,  0, 0],
                   [0,  0, 1]], dtype=float)
@@ -587,11 +516,8 @@ def extract_P_from_E(E):
     return P
 
 
-# 2) Function to select the correct P2 among the four candidates (choose to define a function for re-usability and clarity)
 def select_correct_P2(P_candidates, x1, x2, P1):
-    """
-    Given the 4 possible P2 matrices extracted, wetriangulate the points for each candidate and determine which P2 gives
-    the highest number of 3D points that lie in front of BOTH cameras.
+    """Select the relative camera matrix with the strongest cheirality support.
 
     Inputs
     ----------
@@ -607,10 +533,9 @@ def select_correct_P2(P_candidates, x1, x2, P1):
 
     best_count : int, Number of 3D points that were in front of both cameras.
 
-    all_counts : shape (4,), Number of points in front of both cameras for each candidate (just to understand the difference)
+    all_counts : shape (4,), positive-depth count for each candidate.
     """
 
-    # Just a check to emsure x1 and x2 are of shape (2xN) ---
     if x1.shape[0] == 3:
         x1 = x1[:2, :] / x1[2, :]
     elif x1.shape[0] != 2:
@@ -620,8 +545,6 @@ def select_correct_P2(P_candidates, x1, x2, P1):
         x2 = x2[:2, :] / x2[2, :]
     elif x2.shape[0] != 2:
         raise ValueError("x2 must have shape (2,N) or (3,N)")
-    #--------------------------------------------------------
-
     N = x1.shape[1]
     all_counts = []
 
@@ -662,32 +585,18 @@ def select_correct_P2(P_candidates, x1, x2, P1):
 #---------------------------------------------------------
 
 def estimate_E_robust(x1, x2, eps, w=0.75, seed=None):
-    """
-    RANSAC estimate of essential matrix using normalized correspondences x1 and x2 and a normalized threshold.
-    Note: Make sure to normalize things before using it in this function!
-    -------------------------------------------
-    Inputs:
+    """Estimate an essential matrix with normalized eight-point RANSAC.
 
-    x1:  Normalized keypoints in image 1 - 3xN np.array or 2xN np.array, as you desire 
-    x2:  Normalized keypoints in image 2 - 3xN np.array or 2xN np.array, as you desire 
-    eps: Normalized inlier threshold - float
-    w:   Estimated inlier ratio --> (1-w)% is the outlier ratio (added to be more flexible)
-    
-    Returns:
-
-    E:        3x3 essential matrix
-    inliers: (N,) boolean array --> The inlier points
-    errs:    (N,) array--> Symmetric epipolar errors for all points: 0.5 * (d1^2 + d2^2).
-    iters:   int--> How many iterations it took (computed as max_iter, using probability theory)
+    ``eps`` is expressed in normalized image coordinates and ``w`` is the
+    prior probability that a correspondence is an inlier.
     """
     if seed is not None:
         np.random.seed(seed)
 
-    # Ensure inputs are numpy arrays, as said above
     x1 = np.asarray(x1)
     x2 = np.asarray(x2)
 
-    # CHECK: Convert to homogeneous 3xN if needed
+    # Convert inputs to homogeneous coordinates.
     if x1.shape[0] == 2:
         x1_h = np.vstack([x1, np.ones((1, x1.shape[1]))])
     elif x1.shape[0] == 3:
@@ -702,15 +611,12 @@ def estimate_E_robust(x1, x2, eps, w=0.75, seed=None):
     else:
         raise ValueError("x2 must have shape (2,N) or (3,N)")
 
-    #------------------------------------------------------------------------------------------
     N = x1_h.shape[1]
-    # RANSAC parameters
-    sample_size = 8 #for the 8-point algorithm
+    sample_size = 8
     
-    p = 0.99  # desired probability of finding an outlier-free sample, as seen in theory
+    p = 0.99
 
-    # Number of iterations from the standard RANSAC formula, used also in theoretical exercise 2
-    # N_iters = log(1 - p) / log(1 - w^s)
+    # Standard RANSAC iteration bound: log(1 - p) / log(1 - w^s).
     max_iters = int(np.ceil(np.log(1.0 - p) / np.log(1.0 - w**sample_size)))
 
     best_inlier_count = 0
@@ -730,7 +636,7 @@ def estimate_E_robust(x1, x2, eps, w=0.75, seed=None):
         E_approx = estimate_F_DLT(x1_sub, x2_sub) # this function works also for E, in nomalized coords
         E_candidate = enforce_essential(E_approx)
 
-        # 3) Compute symmetric epipolar error for ALL correspondences, as done before. we test the candidate E on all points
+        # Compute the symmetric epipolar error for every correspondence.
         e1 = compute_epipolar_errors(E_candidate,   x1_h, x2_h)**2
         e2 = compute_epipolar_errors(E_candidate.T, x2_h, x1_h)**2
 
@@ -758,43 +664,6 @@ def estimate_E_robust(x1, x2, eps, w=0.75, seed=None):
 
 
 
-# #HOW TO USE SIFT:
-# # data = sp.io.loadmat('./data/compEx2data.mat')
-# # K = data['K']
-# # img1 = (plt.imread('./data/fountain1.png') * 255).astype('uint8')
-# # img2 = (plt.imread('./data/fountain2.png') * 255).astype('uint8')
-# # Some supplied code on how to compute matches using OpenCV
-
-# from cv2 import SIFT_create, cvtColor, COLOR_RGB2GRAY, FlannBasedMatcher, drawMatchesKnn
-# rgb2gray = lambda img: cvtColor(img, COLOR_RGB2GRAY)
-# sift = SIFT_create(contrastThreshold=0.02, edgeThreshold=10, nOctaveLayers=3)
-
-# # We detect keypoints and simultaneously describe them using SIFT
-# kp1, des1 = sift.detectAndCompute(rgb2gray(img1),None)
-# kp2, des2 = sift.detectAndCompute(rgb2gray(img2),None)
-
-# # We use a k-NN-like system to find the most similar descriptions
-# all_matches = FlannBasedMatcher().knnMatch(des1, des2, k=2) # we get 2 nearest neighbors for each descriptor in image 1
-# # Apply ratio test
-# # Here we filter out matches that are too similar to other matches (because then they are likely wrong)
-# # This is standard in OpenCV, see https://docs.opencv.org/4.x/dc/dc3/tutorial_py_matcher.html
-# matches = []
-# for m,n in all_matches:
-#     if m.distance < 0.75*n.distance:
-#         matches.append([m])
-
-# # Run this code for a simple plot of the filtered matches
-# # Just making sure no other figures are impacting this one
-# plt.close()
-# plt.clf()   
-# plt.cla() 
-# # Here is some supplied code from https://docs.opencv.org/4.x/dc/dc3/tutorial_py_matcher.html
-# # Feel free to play around with it
-# img3 = drawMatchesKnn(img1,kp1,img2,kp2,matches,None,flags=cv2.DrawMatchesFlags_NOT_DRAW_SINGLE_POINTS)
-# plt.imshow(img3,),plt.show()
-
-
-
 def compute_reprojection_error(P_1, P_2, X_j, x_1j, x_2j):
     """
     Compute the reprojection error for a single 3D point.
@@ -813,7 +682,7 @@ def compute_reprojection_error(P_1, P_2, X_j, x_1j, x_2j):
     Returns
     -------
     err : float 
-        Reprojection error. --> err = ||r_1(X_j)||^2 + ||r_2(X_j)||^2.
+        Reprojection error: err = ||r_1(X_j)||^2 + ||r_2(X_j)||^2.
 
     r : Residual vector. For example, an ndarray of shape (2, 2)
         the chosen representation is: r = [r1_x, r1_y, r2_x, r2_y]^T
@@ -841,10 +710,10 @@ def compute_reprojection_error(P_1, P_2, X_j, x_1j, x_2j):
     r2_x = x_2j[0] - u2_x
     r2_y = x_2j[1] - u2_y
 
-    # we buid a single vector r(X_j)
+    # Build a single residual vector r(X_j).
     r = np.array([r1_x, r1_y, r2_x, r2_y])
 
-    # Reprojection error as sum of squared residuals (as defined in the theoretical exercise 3)
+    # Reprojection error is the sum of squared residuals.
     err = np.sum(r**2)
 
     return err, r
@@ -853,8 +722,7 @@ def compute_reprojection_error(P_1, P_2, X_j, x_1j, x_2j):
 
 
 def linearize_reproj_err(P_1, P_2, X_j, x_1j, x_2j):
-    """
-    Linearize the reprojection error for a single 3D point observed in two views.
+    """Linearize the two-view reprojection error for one 3D point.
 
     Parameters
     ----------
@@ -869,14 +737,11 @@ def linearize_reproj_err(P_1, P_2, X_j, x_1j, x_2j):
 
     Returns
     -------
-    r : Linearization of r. For example an ndarray of shape (4,) representing concatenated reprojection residuals.
-        we can chose the representation: r = [r1_x, r1_y, r2_x, r2_y]^T, obtained from compute_reprojection_error.
+    r : ndarray of shape (4,)
+        Concatenated residual vector [r1_x, r1_y, r2_x, r2_y]^T.
 
-    J : Linearization of J. For example, an ndarray of shape (4, 4) representing a concatenation of the two Jacobians
-        Concatenated Jacobian:
-        --->J = [ J_1(X_j) ;
-                  J_2(X_j) ],
-            where each J_i(X_j) is 2x4 as given in Theoretical Exercise 3
+    J : ndarray of shape (4, 4)
+        Vertically concatenated projection Jacobians for both cameras.
 
     Notes
     -----
@@ -890,8 +755,6 @@ def linearize_reproj_err(P_1, P_2, X_j, x_1j, x_2j):
     # Compute residual vector r(X_j) from previous function
     _, r = compute_reprojection_error(P_1, P_2, X_j, x_1j, x_2j)  # r has shape (4,)
 
-    # 1) Build Jacobian J_1(X_j) for camera 1 Using formula (5) in Theoretical Exercise 3
-    
     # Rows of P_1
     P1_1 = P_1[0, :]  # first row
     P1_2 = P_1[1, :]  # second row
@@ -907,11 +770,10 @@ def linearize_reproj_err(P_1, P_2, X_j, x_1j, x_2j):
     # Second row of J_1
     J1_row2 = (a2_1 / (a3_1**2)) * P1_3 - (1.0 / a3_1) * P1_2
 
-    J1 = np.vstack([J1_row1, J1_row2])  # shape (2, 4) --> JACOBIAN FOR CAMERA 1
+    J1 = np.vstack([J1_row1, J1_row2])
 
     
-    # 2) Build Jacobian J_2(X_j) for camera 2
-    
+    # Build the camera 2 Jacobian.
     P2_1 = P_2[0, :]
     P2_2 = P_2[1, :]
     P2_3 = P_2[2, :]
@@ -923,10 +785,8 @@ def linearize_reproj_err(P_1, P_2, X_j, x_1j, x_2j):
     J2_row1 = (a1_2 / (a3_2**2)) * P2_3 - (1.0 / a3_2) * P2_1
     J2_row2 = (a2_2 / (a3_2**2)) * P2_3 - (1.0 / a3_2) * P2_2
 
-    J2 = np.vstack([J2_row1, J2_row2])  # shape (2, 4) --> JACOBIAN FOR CAMERA 2
+    J2 = np.vstack([J2_row1, J2_row2])
 
-    
-    # Concatenate to obtain global J(X_j) of shape (4, 4)
     
     J = np.vstack([J1, J2])
 
@@ -940,24 +800,24 @@ def compute_update(r, J, mu):
 
     Parameters
     ----------
-    r : For example, ndarray of shape (4,)
+    r : ndarray of shape (4,)
         Residual vector.
 
-    J : For example, ndarray of shape (4, 4)
+    J : ndarray of shape (4, 4)
         Jacobian of the residuals w.r.t. the 3D point.
 
     mu : float
-        Levenberg–Marquardt damping parameter.
+        Levenberg-Marquardt damping parameter.
 
     Returns
     -------
     delta : ndarray of shape (4,)
-        Update ΔX to apply to the 3D point.
+        Update applied to the 3D point.
 
     Notes
     -----
     Solves:
-        (JᵀJ + μI) δ = -Jᵀ r
+        (J.T J + mu I) delta = -J.T r
     """
     # check dimensions
     r = np.asarray(r).reshape(-1)
@@ -975,9 +835,6 @@ def compute_update(r, J, mu):
     return delta
 
 
-
-# FUNCTIONS: i defined for conviniency 2 different types of functions (3 in total): in the first one i simply embedded all i did in the main code above, embedding in it the LM loop. in this way i can call it multiple times.
-#            the second type of functions just add a gaussian noise to the 2D points, to simulate measurement noise and to 3D points, in ordert to make them more noisy.
 
 def run_lm_refinement(P_1, P_2, X_init, x1_all, x2_all, mu_init=1e-1, num_lm_iters=10):
     """
@@ -1079,7 +936,7 @@ def run_lm_refinement(P_1, P_2, X_init, x1_all, x2_all, mu_init=1e-1, num_lm_ite
 
     return X_refined, errs_before, errs_after
 
-# NOISE ADDITION FUNCTIONS
+# Optional perturbation helpers.
 
 def add_noise_3D(X, sigma_X, seed=None):
     """
@@ -1088,11 +945,13 @@ def add_noise_3D(X, sigma_X, seed=None):
     Parameters
     ----------
     X : ndarray of shape (4, N)
-    sigma_X : float-->std deviation of 3D noise.
+    sigma_X : float
+        Standard deviation of the 3D noise.
 
     Returns
     -------
-    X_noisy : ndarray of shape (4, N)-->Noisy homogeneous 3D points.
+    X_noisy : ndarray of shape (4, N)
+        Noisy homogeneous 3D points.
     """
     X = np.asarray(X)
     X_noisy = X.copy()
@@ -1102,7 +961,7 @@ def add_noise_3D(X, sigma_X, seed=None):
 
     rng = np.random.default_rng(seed)
 
-    # we add noise only to the first three coordinates!!! 
+    # Perturb Euclidean coordinates only.
     noise = rng.normal(loc=0.0, scale=sigma_X, size=(3, X.shape[1]))
     X_noisy[:3, :] += noise
     # Keep homogeneous coordinate equal to 1
@@ -1117,8 +976,10 @@ def add_noise_2D(x_h, sigma_x, seed=None):
 
     Parameters
     ----------
-    x_h : ndarray of shape (3, N)-->Homogeneous image points (pixel coordinates).
-    sigma_x: float-->std deviation of 2D noise.
+    x_h : ndarray of shape (3, N)
+        Homogeneous image points in pixel coordinates.
+    sigma_x: float
+        Standard deviation of the 2D noise.
 
     Returns
     -------
@@ -1140,7 +1001,7 @@ def add_noise_2D(x_h, sigma_x, seed=None):
     return x_noisy
 
 
-#SUPPLIED FUNCTIONS
+# Additional projective-geometry helpers retained for experimentation.
 
 def psphere(x):
     """ Normalization of projective points. Do a normalization on the projective
@@ -1154,31 +1015,6 @@ def psphere(x):
     alpha = np.sqrt(np.sum(x**2, axis=0))       
     y = x / alpha                             
     return y, alpha
-
-# Helper functions
-def pflat(x):
-    # Normalizes (m,n)-array x of n homogeneous points
-    # to last coordinate 1.
-    y = x / x[-1,:]
-    return y
-
-def camera_center_and_axis(P):
-    # The camera center can be found by taking the null space of the camera matrix
-    camera_center = pflat(sp.linalg.null_space(P))[:3]
-
-    principal_axis = P[-1, :3]
-    principal_axis = principal_axis / np.linalg.norm(principal_axis)
-
-    return camera_center, principal_axis
-
-def plot_camera(camera_matrix, scale, ax=None):
-    if ax is None:
-        ax = plt.axes(projection='3d')
-    (camera_center, principal_direction) = camera_center_and_axis(camera_matrix)
-
-    ax.scatter3D(camera_center[0], camera_center[1], camera_center[2], c='g')
-    dir = principal_direction * scale
-    ax.quiver(camera_center[0], camera_center[1], camera_center[2], dir[0], dir[1], dir[2], color='r')
 
 def rital(lines, st='r-'):
     """ 

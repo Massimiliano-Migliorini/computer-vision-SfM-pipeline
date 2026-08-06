@@ -62,3 +62,28 @@ def chain_rotations(rel_motions, verbose):
 
     return abs_rotations
 
+
+
+def rebase_rotations(abs_rotations, origin_view, verbose):
+    """
+    Rebase the global rotation gauge so that:
+        R_origin = I
+    """
+    origin_view = int(origin_view)
+
+    if origin_view not in abs_rotations:
+        if verbose:
+            print("[rotations_chain] rebase_rotations: origin_view not in abs_rotations -> skipping.")
+        return abs_rotations
+
+    R_origin = abs_rotations[origin_view]
+
+    abs_rot_new = {}
+    for i in abs_rotations.keys():
+        abs_rot_new[i] = abs_rotations[i] @ R_origin.T
+
+    if verbose:
+        print("\n[rotations_chain] Rebased rotations so that R_{} = I".format(origin_view))
+        print("  (Applied: R_i <- R_i * R_origin^T)")
+
+    return abs_rot_new

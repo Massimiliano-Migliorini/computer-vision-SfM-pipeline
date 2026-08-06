@@ -1,23 +1,18 @@
-# initialization.py
+"""Initialize the sparse reconstruction from a selected image pair."""
+
 import numpy as np
 import matplotlib.pyplot as plt
 
-from my_functions import triangulate_3D_point_DLT, pflat, plot_points_3D, plot_camera
+from .geometry_utils import pflat, plot_camera, plot_points_3D, triangulate_3D_point_DLT
 
 
 def initialize_points_from_pair(K, init_pair, abs_rotations, matches_2d, rel_motions,
-                                normalized_threshold, verbose):
-    """
-    Step 3: Reconstruct initial 3D points from init_pair (i1,i2).
+                                verbose, do_plot=True):
+    """Reconstruct seed points and descriptors from the initialization pair.
 
-    Requirements:
-      - triangulate ONLY init_pair
-      - use normalized image points x~ = K^{-1} x
-      - triangulate ONLY inliers
-      - rotate points to world coordinates via R_{i1}^T
-      - translation to world is not known at this stage -> do NOT translate points
-      - save SIFT descriptors (from i1 or i2) for the reconstructed 3D points
-      - filter excessively far 3D points (practical suggestion)
+    Only RANSAC inliers are triangulated in normalized coordinates. Points are
+    rotated into the world frame defined by the first view, filtered for extreme
+    distance, and paired with their SIFT descriptors for later 2D-3D matching.
     """
 
     i1, i2 = int(init_pair[0]), int(init_pair[1])
@@ -37,9 +32,8 @@ def initialize_points_from_pair(K, init_pair, abs_rotations, matches_2d, rel_mot
     x1 = matches_2d[(i1, i2)]["x1"]  # 3xN pixel homogeneous
     x2 = matches_2d[(i1, i2)]["x2"]
 
-    # Matched descriptors (one per match)
+    # Matched descriptors (one per match), we use only those from i1
     desc1 = matches_2d[(i1, i2)].get("desc1", None)  # (N,128) or None
-    desc2 = matches_2d[(i1, i2)].get("desc2", None) #NOT USEFUL, WE USE ONLY DESC1
 
     # Normalize points
     K_inv = np.linalg.inv(K)
@@ -71,7 +65,7 @@ def initialize_points_from_pair(K, init_pair, abs_rotations, matches_2d, rel_mot
     P1 = np.hstack([np.eye(3), np.zeros((3, 1))])      # [I|0]
     P2 = np.hstack([R_12, T_12.reshape(3, 1)])         # [R|T]
 
-    # Triangulate ONLY inliers
+    # Triangulate the inlier correspondences.
     X_list = []
     for k in inlier_idx:
         # Use Cartesian coordinates (2D) from normalized points
@@ -85,12 +79,11 @@ def initialize_points_from_pair(K, init_pair, abs_rotations, matches_2d, rel_mot
     X_cart_local = pflat(X_h_all)[:3, :]  # 3xN_in (in the local frame of camera i1)
 
     # Rotate points to world coordinates via R_{i1}^T
-    # Translation to world is unknown at this stage -> DO NOT translate
+    # Translation is not yet known, so only rotate into the world frame.
     R_i1 = abs_rotations[i1]
     X_world = R_i1.T @ X_cart_local  # 3xN_in
 
-    # Filter excessively far 3D points (practical suggestion)
-    # ||Xj - mean(X)|| <= 5 * 90% quantile of distances
+    # Filter excessively far 3D points
     X_mean = np.mean(X_world, axis=1, keepdims=True)
     dists = np.linalg.norm(X_world - X_mean, axis=0)  # (N_in,)
     q90 = np.quantile(dists, 0.90)
@@ -101,18 +94,16 @@ def initialize_points_from_pair(K, init_pair, abs_rotations, matches_2d, rel_mot
     if verbose:
         print("[initialization] Filter far points: kept", int(np.sum(keep)), "out of", X_world.shape[1])
 
-    # ------------------------------------------------------------
-    # Debug visualization (only if verbose=True)
+    # Diagnostic visualization for the initialization pair.
     # Plot triangulated points and the two cameras used for triangulation
-    # ------------------------------------------------------------
-    if verbose:
+    if do_plot:
         try:
             fig = plt.figure(figsize=(8, 6))
             ax = fig.add_subplot(111, projection='3d')
 
-            # Plot points (use filtered points)
+            # Plot points (filtered points)
             X_plot_h = np.vstack([X_world_f, np.ones((1, X_world_f.shape[1]))])  # 4xN
-            plot_points_3D(X_plot_h, ax=ax, size=5, color='blue', label='Triangulated points (filtered)')
+            plot_points_3D(X_plot_h, ax=ax, size=1, color='blue', label='Triangulated points (filtered)')
 
             # Build cameras in WORLD frame (consistent with rotated points)
             # P1_world = [R_i1^T | 0]
@@ -133,13 +124,11 @@ def initialize_points_from_pair(K, init_pair, abs_rotations, matches_2d, rel_mot
 
 
     # Save descriptors for the kept 3D points
-    # Requirement: "coming from i1 or i2"
-    # We store descriptor from i1 (desc1) aligned with inlier matches.
     desc_f = None
     match_idx_f = None
 
     if desc1 is not None:
-        # desc1 is per match (after ratio test). We used inlier_idx of those matches.
+        # desc1 is per match (after ratio test).
         desc_in = desc1[inlier_idx, :]          # (N_in,128)
         desc_f = desc_in[keep, :]               # (N_kept,128)
         match_idx_f = inlier_idx[keep]          # indices in the original match list
@@ -148,7 +137,7 @@ def initialize_points_from_pair(K, init_pair, abs_rotations, matches_2d, rel_mot
     points_3d = X_world_f.T  # Nx3 (more convenient later)
 
     # Tracks: minimal structure for later 2D-3D association
-    tracks = {} # this is a dictionary that will contain info about the 3D points we just created, like which image pair they came from, their descriptors, etc.
+    tracks = {}
     tracks["pair"] = (i1, i2)
     tracks["desc"] = desc_f                 # (N_points,128) descriptors for 3D points
     tracks["match_indices"] = match_idx_f   # which match each 3D point came from
